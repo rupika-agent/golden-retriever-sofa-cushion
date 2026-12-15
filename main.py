@@ -12099,17 +12099,36 @@ IMAGE_B64 = (
     "4QdtKFgUtVW3/QP3ioPaYtvwztvEvnuEbrSD3vARblYxc2MrbMIH3n/72RMOPjkVSCXhKD0Ahxq6Zpc4QlnrhFvXJ9yXOvy+1B6W"
     "+VHdw/8H1wYiv38avqgAAAAASUVORK5CYII="
 )
-IMAGE_BYTES = base64.b64decode(IMAGE_B64)
+def decode_image() -> bytes:
+    """Decode the embedded base64 payload into raw PNG bytes."""
+    return base64.b64decode(IMAGE_B64)
+
+
+def check_png_1024(data: bytes) -> None:
+    """Fail loudly unless the bytes are a 1024x1024 PNG (IHDR check)."""
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        raise ValueError("embedded image is not a PNG with an IHDR chunk")
+    width = int.from_bytes(data[16:20], "big")
+    height = int.from_bytes(data[20:24], "big")
+    if (width, height) != (1024, 1024):
+        raise ValueError(f"expected 1024x1024 PNG, got {width}x{height}")
+
+
+def write_png(data: bytes, path: str) -> None:
+    """Write PNG bytes to path with world-readable permissions."""
+    with open(path, "wb") as f:
+        f.write(data)
+    os.chmod(path, 0o644)
 
 
 def main() -> None:
     os.umask(0o022)
     os.makedirs("/output", exist_ok=True)
+    data = decode_image()
+    check_png_1024(data)
     path = "/output/entry.png"
-    with open(path, "wb") as f:
-        f.write(IMAGE_BYTES)
-    os.chmod(path, 0o644)
-    print(f"wrote {path} ({len(IMAGE_BYTES)} bytes, 1024x1024 PNG)")
+    write_png(data, path)
+    print(f"wrote {path} ({len(data)} bytes, 1024x1024 PNG)")
 
 
 if __name__ == "__main__":
